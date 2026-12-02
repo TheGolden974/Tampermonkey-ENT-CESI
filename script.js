@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CESI Suite - ENT, Moodle & Scenari
 // @namespace    http://tampermonkey.net/
-// @version      26.3
+// @version      26.4
 // @description  Suite complète pour CESI : ENT modernisé, Moodle unifié, SSO fluide (WAYF, STS), et lecteur de cours modernisé (Moodle Opale & Scenari Topaze).
 // @author       Maxence
 // @match        https://ent.cesi.fr/*
@@ -84,6 +84,71 @@
         if (!r.ok) throw new Error(`${url} → ${r.status}`);
         return { url: r.url, doc: new DOMParser().parseFromString(await r.text(), 'text/html') };
     };
+    const getPromo = () => {
+        const get = (k) => {
+            try { return (typeof GM_getValue === 'function' ? GM_getValue(k, '') : '') || localStorage.getItem(k) || ''; }
+            catch { return ''; }
+        };
+        return { slug: get('cesi_promo_slug'), label: get('cesi_promo_label') };
+    };
+    const setPromo = (slug, label) => {
+        [['cesi_promo_slug', slug], ['cesi_promo_label', label]].forEach(([k, v]) => {
+            try { if (typeof GM_setValue === 'function') GM_setValue(k, v); } catch {}
+            try { localStorage.setItem(k, v); } catch {}
+        });
+    };
+    const openFormationModal = async (onPick) => {
+        if (!document.getElementById('cesi-fmt-style')) {
+            addStyle(`
+                #cesi-fmt-modal { position: fixed; inset: 0; z-index: 100001; background: rgba(15,23,42,.6); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+                #cesi-fmt-box { width: min(520px, 100%); max-height: 80vh; display: flex; flex-direction: column; background: var(--c-card); color: var(--c-ink); border: 1px solid var(--c-line); border-radius: 16px; box-shadow: 0 24px 50px rgba(0,0,0,.35); overflow: hidden; font-family: 'Inter', sans-serif; }
+                #cesi-fmt-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; background: var(--c-accent); color: #141413; font-weight: 800; font-size: .95rem; }
+                #cesi-fmt-close { border: 0; background: transparent; color: #141413; font-size: 1.25rem; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+                #cesi-fmt-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+                #cesi-fmt-search { width: 100%; padding: 10px 12px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-soft); color: var(--c-ink); font: 500 .88rem 'Inter', sans-serif; box-sizing: border-box; }
+                #cesi-fmt-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overflow-x: hidden; max-height: 46vh; padding-right: 2px; }
+                .cesi-fmt-item { text-align: left; width: 100%; max-width: 100%; box-sizing: border-box; padding: 11px 14px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-soft); color: var(--c-ink); font: 600 .86rem 'Inter', sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; transition: all .15s; }
+                .cesi-fmt-item:hover, .cesi-fmt-item.active { border-color: var(--c-accent); background: var(--c-accent-soft); }
+                .cesi-fmt-foot { display: flex; justify-content: space-between; align-items: center; font-size: .78rem; color: var(--c-muted); padding-top: 4px; }
+                .cesi-fmt-foot a { color: var(--c-accent-ink); font-weight: 600; text-decoration: none; }
+            `, 'cesi-fmt-style').id = 'cesi-fmt-style';
+        }
+        document.getElementById('cesi-fmt-modal')?.remove();
+        const modal = document.createElement('div');
+        modal.id = 'cesi-fmt-modal';
+        modal.innerHTML = `<div id="cesi-fmt-box"><div id="cesi-fmt-head"><span>Choisir ma formation</span><button type="button" id="cesi-fmt-close" aria-label="Fermer">✕</button></div><div id="cesi-fmt-body"><input type="search" id="cesi-fmt-search" placeholder="Rechercher une session..." autocomplete="off"><div id="cesi-fmt-list"><div style="padding:16px;text-align:center;color:var(--c-muted);font-size:.85rem">Chargement des formations...</div></div><div class="cesi-fmt-foot"><span>Source : ENT Rechercher une formation</span><a href="https://ent.cesi.fr/rechercher-une-formation">Page ENT complète ↗</a></div></div></div>`;
+        document.body.appendChild(modal);
+        const close = () => modal.remove();
+        modal.addEventListener('click', (e) => { if (e.target === modal || e.target.id === 'cesi-fmt-close') close(); });
+        const listEl = document.getElementById('cesi-fmt-list');
+        const searchEl = document.getElementById('cesi-fmt-search');
+        try {
+            const { doc } = await getDoc('https://ent.cesi.fr/rechercher-une-formation');
+            const seen = new Set();
+            const items = [...doc.querySelectorAll('.choix_session__liste a, .choix_favoris a')].map((a) => {
+                const slug = new URL(a.getAttribute('href'), location.origin).pathname.split('/').filter(Boolean)[0] || '';
+                return { slug, label: clean(a.textContent) || clean(a.getAttribute('title')) || slug };
+            }).filter((x) => x.slug && !seen.has(x.slug) && seen.add(x.slug));
+            const cur = getPromo().slug;
+            const render = (q = '') => {
+                const f = items.filter((x) => !q || x.label.toLowerCase().includes(q.toLowerCase()) || x.slug.toLowerCase().includes(q.toLowerCase()));
+                listEl.innerHTML = f.length ? f.map((x) => `<button type="button" class="cesi-fmt-item${x.slug === cur ? ' active' : ''}" data-slug="${esc(x.slug)}" data-label="${esc(x.label)}"><span>${esc(x.label)}</span>${x.slug === cur ? '<span>✓</span>' : ''}</button>`).join('') : '<div style="padding:14px;text-align:center;color:var(--c-muted);font-size:.84rem">Aucune formation trouvée</div>';
+            };
+            render();
+            searchEl.addEventListener('input', () => render(searchEl.value));
+            listEl.addEventListener('click', (e) => {
+                const btn = e.target.closest('.cesi-fmt-item');
+                if (!btn) return;
+                const picked = { slug: btn.dataset.slug, label: btn.dataset.label };
+                setPromo(picked.slug, picked.label);
+                close();
+                onPick?.(picked);
+            });
+            searchEl.focus();
+        } catch (e) {
+            listEl.innerHTML = `<div style="padding:14px;color:var(--c-danger);font-size:.84rem">Impossible de charger les formations (${esc(e.message)}).</div>`;
+        }
+    };
 
     const ICONS = {
         calendar: "M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z",
@@ -108,6 +173,7 @@
         sun: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM2 13h2a1 1 0 0 0 0-2H2a1 1 0 0 0 0 2zm18 0h2a1 1 0 0 0 0-2h-2a1 1 0 0 0 0 2zM11 2v2a1 1 0 0 0 2 0V2a1 1 0 0 0-2 0zm0 18v2a1 1 0 0 0 2 0v-2a1 1 0 0 0-2 0z',
         rocket: 'M12 2.5c3.5 2.4 5 6.3 5 10.2l2.3 2.3c.3.3.4.7.2 1.1l-1.5 3.1c-.2.5-.8.7-1.3.4l-2.6-1.4H9.9l-2.6 1.4c-.5.3-1.1.1-1.3-.4L4.5 16.1c-.2-.4-.1-.8.2-1.1L7 12.7c0-3.9 1.5-7.8 5-10.2zm0 5.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
         flag: 'M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6z',
+        swap: 'M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z',
         globe: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z'
     };
     const svg = (name, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true"><path d="${ICONS[name] || ICONS.link}"/></svg>`;
@@ -137,16 +203,11 @@
         }
         .edt-course-item .course-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     `;
-    const CESI_LOGO_URL = 'https://www.anrt.asso.fr/sites/default/files/styles/large/public/2024-03/CESI.png?itok=GJ29qFB-';
-    const cesiBrand = () => `<span class="cesi-brand-wrap"><img class="cesi-brand-svg cesi-brand-img" src="${CESI_LOGO_URL}" alt="CESI École d'ingénieurs" /><img class="cesi-brand-svg cesi-brand-img cesi-brand-yellow" src="${CESI_LOGO_URL}" alt="" aria-hidden="true" /></span>`;
+    const cesiBrand = () => `<svg class="cesi-brand-svg" viewBox="0 0 102 44" height="44" aria-label="CESI École d'ingénieurs"><text x="0" y="29" font-family="Inter,system-ui,sans-serif" font-weight="900" font-size="31" letter-spacing="-1" fill="currentColor">CESI</text><rect x="74" y="23.5" width="22" height="5" rx="1" fill="#fbe216"/><text x="0" y="41.5" font-family="Inter,system-ui,sans-serif" font-weight="800" font-size="8.2" letter-spacing=".4" fill="currentColor">ÉCOLE D'INGÉNIEURS</text></svg>`;
     const BRAND_CSS = `
         .cesi-brand-link { display: inline-flex !important; align-items: center !important; text-decoration: none !important; flex-shrink: 0 !important; color: #0f172a !important; }
         html.dark .cesi-brand-link, html.cesi-dark .cesi-brand-link, html.scn-dark .cesi-brand-link { color: #f0f6fc !important; }
-        .cesi-brand-wrap { position: relative; display: inline-flex; align-items: center; }
-        .cesi-brand-svg, .cesi-brand-img { height: 48px; width: auto !important; display: block; object-fit: contain; }
-        .cesi-brand-yellow { display: none !important; position: absolute; inset: 0; pointer-events: none; clip-path: inset(40% 0 38% 73%); }
-        html.dark .cesi-brand-img:not(.cesi-brand-yellow), html.cesi-dark .cesi-brand-img:not(.cesi-brand-yellow), html.scn-dark .cesi-brand-img:not(.cesi-brand-yellow) { filter: brightness(0) invert(1); }
-        html.dark .cesi-brand-yellow, html.cesi-dark .cesi-brand-yellow, html.scn-dark .cesi-brand-yellow { display: block !important; }
+        .cesi-brand-svg { height: 42px !important; width: auto !important; display: block !important; flex-shrink: 0 !important; }
         html.cesi-theme-switching *, html.cesi-theme-switching *::before, html.cesi-theme-switching *::after,
         html.cesi-theme-switching #page-wrapper *, html.cesi-theme-switching #cesi-app *, html.cesi-theme-switching #scn-shell * { transition: none !important; }
     `;
@@ -506,17 +567,85 @@
             if (!getSavedTheme()) cb(e.matches);
         });
     };
+    const initTheme = (classes = ['dark', 'scn-dark'], getDocs = () => [document]) => {
+        const apply = (dark = isPrefDark(), save = false) => {
+            const docs = getDocs().filter((d) => d?.documentElement);
+            if (docs.length) {
+                withInstantTheme(docs, () => docs.forEach((d) => classes.forEach((c) => d.documentElement.classList.toggle(c, dark))));
+            } else {
+                document.addEventListener('DOMContentLoaded', () => apply(dark, false), { once: true });
+            }
+            if (save) {
+                try {
+                    const v = dark ? 'dark' : 'light';
+                    localStorage.setItem('cesi_theme', v);
+                    localStorage.setItem('scn-theme', v);
+                } catch { /* ignore */ }
+            }
+        };
+        apply(isPrefDark(), false);
+        onSystemThemeChange((dark) => apply(dark, false));
+        return apply;
+    };
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const hm = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const parseSeanceDate = (v) => {
+        if (!v) return new Date();
+        const s = String(v).trim().replace(' ', 'T');
+        const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+        return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : new Date(/[+-]\d{2}$/.test(s) ? `${s}:00` : s);
+    };
+    const normalizeSeance = (s) => {
+        const start = parseSeanceDate(s.start), end = parseSeanceDate(s.end || s.start);
+        const teacher = Array.isArray(s.intervenants)
+            ? s.intervenants.map((p) => (typeof p === 'string' ? p : [p.prenom, p.nom].filter(Boolean).join(' ') || p.libelle || p.nomComplet || '')).filter(Boolean).join(', ')
+            : '';
+        return {
+            date: dateKey(start), startD: start, endD: end,
+            start: hm(start), end: hm(end),
+            allDay: String(s.allDay) === 'true',
+            title: s.title || s.nomModule || s.matiere || 'Séance',
+            place: (Array.isArray(s.salles) ? s.salles.map((x) => x.nomSalle).filter(Boolean).join(', ') : '') || 'Salle non précisée',
+            teacher
+        };
+    };
+    const ENT_THEME_VARS = `
+        :root {
+            --c-bg: #f4f5f7; --c-card: #ffffff; --c-ink: #0f172a; --c-text: #334155; --c-muted: #64748b;
+            --c-line: #e2e8f0; --c-line-strong: #cbd5e1; --c-soft: #f8fafc;
+            --c-accent: #FBE216; --c-accent-dark: #ebd10f; --c-accent-ink: #857000; --c-accent-soft: #fffbeb;
+            --c-danger: #dc2626; --radius: 14px;
+            --shadow-sm: 0 1px 3px rgba(15,23,42,.05); --shadow-md: 0 8px 24px rgba(15,23,42,.08);
+        }
+        html.dark {
+            --c-bg: #0d1117; --c-card: #161b22; --c-soft: #21262d;
+            --c-ink: #f0f6fc; --c-text: #c9d1d9; --c-muted: #8b949e;
+            --c-line: #30363d; --c-line-strong: #484f58;
+            --c-accent: #FBE216; --c-accent-dark: #fde68a; --c-accent-soft: rgba(251,226,22,.12); --c-accent-ink: #FBE216;
+            --c-danger: #f85149;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,.5); --shadow-md: 0 8px 24px rgba(0,0,0,.6);
+            color-scheme: dark;
+        }
+    `;
 
     const EDT_DAYS_SHOWN = 3;           // nombre de jours de cours affichés
     const EDT_DAYS_AHEAD = 14;          // fenêtre de recherche (pour trouver 3 jours de cours)
     const EDT_REFRESH_MIN = 10;         // re-téléchargement de l'EDT (minutes)
 
-    // Moodle : liens propres à ton parcours (non exposés par l'ENT)
-    const MOODLE_LINKS = [
-        { href: "https://moodle.cesi.fr/", title: "Accueil Moodle" },
-        { href: "https://moodle.cesi.fr/my/courses.php", title: "Mes cours" },
-        { href: "https://moodle.cesi.fr/course/view.php?id=6183", title: "A3 FISA Informatique 2026-2027" }
-    ];
+    // Moodle : liens dynamiques selon la promo détectée sur le compte
+    const getMoodleLinks = () => {
+        let p = null;
+        try {
+            const raw = (typeof GM_getValue === 'function' ? GM_getValue('cesi_moodle_promo', '') : '') || localStorage.getItem('cesi_moodle_promo') || '';
+            if (raw) p = JSON.parse(raw);
+        } catch {}
+        return [
+            { href: "https://moodle.cesi.fr/", title: "Accueil Moodle" },
+            { href: "https://moodle.cesi.fr/my/courses.php", title: "Mes cours" },
+            p?.href ? { href: p.href, title: p.label } : { href: "https://moodle.cesi.fr/my/courses.php", title: getPromo().label || "Mon parcours" }
+        ];
+    };
 
     // Repli si les accès directs ne sont pas trouvés sur la page
     const FALLBACK_ACCESS = [
@@ -528,6 +657,32 @@
         { href: "http://support.viacesi.info", title: "Support CESI", icon: "support" },
         { href: "https://www.office.com", title: "Microsoft 365", icon: "apps" }
     ];
+
+    let maskTimeout = null;
+    function maskPage(timeoutMs = 1200) {
+        addClass('cesi-sso-mask');
+        addStyle(`
+            html.cesi-sso-mask, html.cesi-sso-mask body { background: #0d1117 !important; color-scheme: dark !important; }
+            html.cesi-sso-mask body { opacity: 0 !important; pointer-events: none !important; }
+            html.cesi-sso-mask::after {
+                content: "Connexion CESI en cours...";
+                position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+                font: 600 15px 'Inter', system-ui, sans-serif; color: #8b949e;
+                z-index: 999999; pointer-events: none;
+            }
+        `, 'cesi-mask-style');
+        if (maskTimeout) clearTimeout(maskTimeout);
+        maskTimeout = setTimeout(unmaskPage, timeoutMs);
+    }
+    function unmaskPage() {
+        if (maskTimeout) clearTimeout(maskTimeout);
+        removeClass('cesi-sso-mask');
+        document.querySelectorAll('.cesi-mask-style').forEach((el) => el.remove());
+        if (document.body) {
+            document.body.style.removeProperty('opacity');
+            document.body.style.opacity = '1';
+        }
+    }
 
     /* =====================================================================
        1. ROUTEUR PRINCIPAL
@@ -589,33 +744,6 @@
     /* =====================================================================
        GESTIONNAIRES D'AUTHENTIFICATION & SSO
        ===================================================================== */
-
-    let maskTimeout = null;
-    const maskPage = (timeoutMs = 1200) => {
-        addClass('cesi-sso-mask');
-        addStyle(`
-            html.cesi-sso-mask, html.cesi-sso-mask body { background: #0d1117 !important; color-scheme: dark !important; }
-            html.cesi-sso-mask body { opacity: 0 !important; pointer-events: none !important; }
-            html.cesi-sso-mask::after {
-                content: "Connexion CESI en cours...";
-                position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-                font: 600 15px 'Inter', system-ui, sans-serif; color: #8b949e;
-                z-index: 999999; pointer-events: none;
-            }
-        `, 'cesi-mask-style');
-        if (maskTimeout) clearTimeout(maskTimeout);
-        maskTimeout = setTimeout(unmaskPage, timeoutMs);
-    };
-
-    const unmaskPage = () => {
-        if (maskTimeout) clearTimeout(maskTimeout);
-        removeClass('cesi-sso-mask');
-        document.querySelectorAll('.cesi-mask-style').forEach((el) => el.remove());
-        if (document.body) {
-            document.body.style.removeProperty('opacity');
-            document.body.style.opacity = '1';
-        }
-    };
 
     function submitCredentials(input, form, value) {
         if (!input || !form) return false;
@@ -990,44 +1118,10 @@
         addStyle('html.cesi-loading body { visibility: hidden !important; }');
         setTimeout(() => removeClass('cesi-loading'), 4000);
 
-        const THEME_KEY = 'cesi_theme';
-        const isDark = isPrefDark;
-        const applyTheme = (dark, save = false) => {
-            const el = document.documentElement;
-            if (el) {
-                withInstantTheme([document], () => {
-                    el.classList.toggle('dark', dark);
-                    el.classList.toggle('scn-dark', dark);
-                });
-            }
-            if (save) {
-                try {
-                    localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
-                    localStorage.setItem('scn-theme', dark ? 'dark' : 'light');
-                } catch { /* ignore */ }
-            }
-        };
-        applyTheme(isDark(), false);
-        document.addEventListener('DOMContentLoaded', () => applyTheme(isDark(), false), { once: true });
-        onSystemThemeChange((dark) => applyTheme(dark, false));
+        const applyTheme = initTheme(['dark', 'scn-dark']);
 
         addStyle(`
-            :root {
-                --c-bg: #f4f5f7; --c-card: #ffffff; --c-ink: #0f172a; --c-text: #334155; --c-muted: #64748b;
-                --c-line: #e2e8f0; --c-line-strong: #cbd5e1; --c-soft: #f8fafc;
-                --c-accent: #FBE216; --c-accent-dark: #ebd10f; --c-accent-ink: #857000; --c-accent-soft: #fffbeb;
-                --c-danger: #dc2626; --radius: 14px;
-                --shadow-sm: 0 1px 3px rgba(15,23,42,.05); --shadow-md: 0 8px 24px rgba(15,23,42,.08);
-            }
-            html.dark {
-                --c-bg: #0d1117; --c-card: #161b22; --c-soft: #21262d;
-                --c-ink: #f0f6fc; --c-text: #c9d1d9; --c-muted: #8b949e;
-                --c-line: #30363d; --c-line-strong: #484f58;
-                --c-accent: #FBE216; --c-accent-dark: #fde68a; --c-accent-soft: rgba(251,226,22,.12); --c-accent-ink: #FBE216;
-                --c-danger: #f85149;
-                --shadow-sm: 0 1px 3px rgba(0,0,0,.5); --shadow-md: 0 8px 24px rgba(0,0,0,.6);
-                color-scheme: dark;
-            }
+            ${ENT_THEME_VARS}
             html.dark #cesi-topbar-wrap { background: rgba(22,27,34,.85) !important; border-bottom-color: var(--c-line) !important; }
             html.dark .cesi-icon-btn, html.dark .cesi-profile-btn { background: var(--c-card); border-color: var(--c-line); }
             html.dark .cesi-icon-btn:hover, html.dark .cesi-profile-btn:hover { background: var(--c-soft); border-color: var(--c-line-strong); }
@@ -1039,7 +1133,7 @@
             html.dark .custom-link-btn { background: var(--c-soft); border-color: var(--c-line); }
             html.dark .custom-link-btn:hover { background: var(--c-card); border-color: var(--c-accent); }
             html.dark .access-icon-container { background: var(--c-soft); }
-            html.dark #cesi-dropdown-menu a:hover, html.dark a.notif-item:hover { background: var(--c-soft); }
+            html.dark #cesi-dropdown-menu a:hover, html.dark #cesi-dropdown-menu button:hover, html.dark a.notif-item:hover { background: var(--c-soft); }
             html.dark .notif-item { border-bottom-color: var(--c-line); }
             html.dark .edt-skel { background: linear-gradient(90deg, #161b22 25%, #21262d 50%, #161b22 75%); }
             .cesi-icon-btn .sun { display: none; }
@@ -1093,9 +1187,9 @@
         .cesi-profile-btn[aria-expanded="true"] .arrow { transform: rotate(180deg); }
 
         #cesi-dropdown-menu { width: 224px; }
-        #cesi-dropdown-menu a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; font-size: .82rem; font-weight: 500; color: var(--c-text); }
-        #cesi-dropdown-menu a:hover { background: #f1f5f9; color: var(--c-ink); }
-        #cesi-dropdown-menu a svg { width: 16px; height: 16px; color: var(--c-muted); }
+        #cesi-dropdown-menu a, #cesi-dropdown-menu button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; padding: 9px 12px; border-radius: 8px; font: 500 .82rem 'Inter', sans-serif; color: var(--c-text); box-sizing: border-box; }
+        #cesi-dropdown-menu a:hover, #cesi-dropdown-menu button:hover { background: #f1f5f9; color: var(--c-ink); }
+        #cesi-dropdown-menu a svg, #cesi-dropdown-menu button svg { width: 16px; height: 16px; color: var(--c-muted); flex-shrink: 0; }
         #cesi-dropdown-menu hr { border: 0; border-top: 1px solid var(--c-line); margin: 4px 0; }
         #cesi-dropdown-menu a.logout-btn { color: var(--c-danger); font-weight: 600; }
         #cesi-dropdown-menu a.logout-btn svg { color: var(--c-danger); }
@@ -1225,29 +1319,9 @@
         const accessLinks = scrapeAccess();
 
         /* ---------- 2. Helpers EDT ---------- */
-        const pad = (n) => String(n).padStart(2, '0');
-        const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-        const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-        // L'API renvoie "2026-10-14T11:30:00+02" → "+02:00" pour un parsing fiable
-        const parseDate = (s) => new Date(/[+-]\d{2}$/.test(s) ? `${s}:00` : s);
         const dayLabel = (key) => new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${key}T12:00:00`));
-        const people = (list) => Array.isArray(list)
-            ? list.map((p) => (typeof p === 'string' ? p : [p.prenom, p.nom].filter(Boolean).join(' ') || p.libelle || p.nomComplet || '')).filter(Boolean).join(', ')
-            : '';
 
         let edtState = { status: 'loading', items: [] };
-
-        const normalize = (s) => {
-            const start = parseDate(s.start), end = parseDate(s.end || s.start);
-            return {
-                date: dateKey(start), startD: start, endD: end,
-                start: hm(start), end: hm(end),
-                allDay: String(s.allDay) === 'true',
-                title: s.title || s.nomModule || s.matiere || 'Séance',
-                place: (Array.isArray(s.salles) ? s.salles.map((x) => x.nomSalle).filter(Boolean).join(', ') : '') || 'Salle non précisée',
-                teacher: people(s.intervenants)
-            };
-        };
 
         const loadEdt = async () => {
             const now = new Date();
@@ -1257,7 +1331,7 @@
                 let data;
                 try { data = await getJSON(`/api/seance/all?start=${from}&end=${to}`); }
                 catch { data = await getJSON('/api/seance/prochaines?nombreSeances=15'); }
-                edtState = { status: 'ok', items: (Array.isArray(data) ? data : []).map(normalize) };
+                edtState = { status: 'ok', items: (Array.isArray(data) ? data : []).map(normalizeSeance) };
             } catch (e) {
                 console.warn('[CESI redesign] EDT', e);
                 edtState = { status: 'error', items: [] };
@@ -1318,7 +1392,7 @@
                 <h4 class="access-title">${esc(l.title)}</h4>
             </a>`;
 
-        const moodleHtml = MOODLE_LINKS.map((l) => linkBtn(l, svg('school'))).join('');
+        const moodleHtml = getMoodleLinks().map((l) => linkBtn(l, svg('school'))).join('');
 
         // Les liens dépendant de la promo sont complétés après lecture de /mon-profil
         const profileLinks = (promoBase) => [
@@ -1373,6 +1447,7 @@
                                 <a href="${esc(URLS.edt)}">${svg('calendar')}Mon emploi du temps</a>
                                 <a href="${esc(URLS.notes)}">${svg('doc')}Mes notes</a>
                                 <a href="${esc(URLS.notifs)}">${svg('bell')}Mes notifications</a>
+                                <button type="button" id="cesi-pick-formation">${svg('swap')}Changer de formation</button>
                                 <hr />
                                 <a href="${esc(URLS.logout)}" class="logout-btn">${svg('logout')}Déconnexion</a>
                             </div>
@@ -1446,13 +1521,25 @@
         avatar.addEventListener('error', setInitials, { once: true });
         if (!headerAvatar) setInitials();
 
-        // Profil : vraie photo + chemin de la promo actuelle (ex. /fisa-info-26-29-pau-…)
+        const savedPromo = getPromo().slug;
+        // Profil : vraie photo + chemin de la promo (priorité à la formation choisie)
+        if (savedPromo) {
+            document.getElementById('cesi-profile-links').innerHTML = profileLinks(`${location.origin}/${savedPromo}`);
+        }
+        document.getElementById('cesi-pick-formation')?.addEventListener('click', () => {
+            document.getElementById('cesi-dropdown-menu')?.classList.remove('open');
+            openFormationModal(({ slug }) => {
+                document.getElementById('cesi-profile-links').innerHTML = profileLinks(`${location.origin}/${slug}`);
+            });
+        });
         getDoc(URLS.profil).then(({ url, doc }) => {
             const photo = doc.querySelector('.personne__entete__avatar img[src*="/medias/photo/"], .avatar__wrapper img[src*="/medias/photo/"]');
             if (photo) avatar.src = abs(photo.getAttribute('src'));
-            const seg = new URL(url).pathname.split('/').filter(Boolean)[0];
-            if (seg && !/^mon-profil$/.test(seg)) {
-                document.getElementById('cesi-profile-links').innerHTML = profileLinks(`${location.origin}/${seg}`);
+            if (!getPromo().slug) {
+                const seg = new URL(url).pathname.split('/').filter(Boolean)[0];
+                if (seg && !/^mon-profil$/.test(seg)) {
+                    document.getElementById('cesi-profile-links').innerHTML = profileLinks(`${location.origin}/${seg}`);
+                }
             }
         }).catch((e) => console.warn('[CESI redesign] profil', e));
 
@@ -1537,47 +1624,10 @@
     function handleEntSubpage() {
         addFont();
 
-        const THEME_KEY = 'cesi_theme';
-        const isDark = isPrefDark;
-        const applyTheme = (dark, save = false) => {
-            const el = document.documentElement;
-            if (el) {
-                withInstantTheme([document], () => {
-                    el.classList.toggle('dark', dark);
-                    el.classList.toggle('scn-dark', dark);
-                });
-            } else {
-                document.addEventListener('DOMContentLoaded', () => {
-                    document.documentElement?.classList.toggle('dark', dark);
-                    document.documentElement?.classList.toggle('scn-dark', dark);
-                }, { once: true });
-            }
-            if (save) {
-                try {
-                    localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
-                    localStorage.setItem('scn-theme', dark ? 'dark' : 'light');
-                } catch { /* ignore */ }
-            }
-        };
-        applyTheme(isDark(), false);
-        onSystemThemeChange((dark) => applyTheme(dark, false));
+        const applyTheme = initTheme(['dark', 'scn-dark']);
 
         addStyle(`
-            :root {
-                --c-bg: #f4f5f7; --c-card: #ffffff; --c-soft: #f8fafc;
-                --c-line: #e2e8f0; --c-line-strong: #cbd5e1;
-                --c-ink: #0f172a; --c-text: #334155; --c-muted: #64748b;
-                --c-accent: #FBE216; --c-accent-dark: #e5cd0b; --c-accent-soft: #fffbeb; --c-accent-ink: #7a6600;
-                --c-danger: #dc2626; --radius: 14px; --shadow-sm: 0 1px 3px rgba(15,23,42,.06); --shadow-md: 0 8px 24px rgba(15,23,42,.08);
-            }
-            html.dark {
-                --c-bg: #0d1117; --c-card: #161b22; --c-soft: #21262d;
-                --c-line: #30363d; --c-line-strong: #484f58;
-                --c-ink: #f0f6fc; --c-text: #c9d1d9; --c-muted: #8b949e;
-                --c-accent: #FBE216; --c-accent-dark: #fde68a; --c-accent-soft: rgba(251,226,22,.1); --c-accent-ink: #FBE216;
-                --c-danger: #f85149; --shadow-sm: 0 1px 3px rgba(0,0,0,.4); --shadow-md: 0 8px 24px rgba(0,0,0,.5);
-                color-scheme: dark;
-            }
+            ${ENT_THEME_VARS}
             html, body {
                 background: var(--c-bg) !important; color: var(--c-text) !important;
                 font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
@@ -1588,9 +1638,13 @@
             body > header:not(#cesi-sub-topbar-wrap), header:not(#cesi-sub-topbar-wrap),
             nav, #menu, .sidebar-navigation,
             #pied_deco, #fil_ariane, #orejime, .hautDePage__navigationMobile,
-            .region-header, .header-site, .vignette_deco, .vignette_deco2 {
+            .region-header, .header-site {
                 display: none !important;
             }
+            ul.objets li:has(.vignette_deco2) { display: flex !important; align-items: flex-start !important; gap: 18px !important; }
+            .vignette_deco { flex-shrink: 0 !important; }
+            .vignette_deco img { width: 52px !important; height: 52px !important; object-fit: contain !important; border-radius: 10px !important; }
+            .vignette_deco2 { flex: 1 !important; min-width: 0 !important; }
 
             ${BRAND_CSS}
             /* Nouvelle Topbar unifiée identique au tableau de bord */
@@ -1643,8 +1697,12 @@
             h3, h4 { font-family: 'Inter', sans-serif !important; color: var(--c-ink) !important; font-weight: 700 !important; }
 
             #contenu-encadres, #page_deco, #sans_encadres, #sans_encadres.contenu, .sans_encadres, .contenu,
-            #page, main#page, .region-content, .layout-content, .views-element-container {
+            .region-content, .layout-content, .views-element-container {
+                width: 100% !important; max-width: 100% !important; box-sizing: border-box !important;
                 background: transparent !important; background-color: transparent !important; border: 0 !important; padding: 0 !important; box-shadow: none !important;
+            }
+            #page {
+                background: transparent !important; background-color: transparent !important; border: 0 !important; box-shadow: none !important;
             }
             html.dark #contenu-encadres, html.dark #page_deco, html.dark #page, html.dark #sans_encadres, html.dark .sans_encadres, html.dark .contenu {
                 background: transparent !important; background-color: transparent !important;
@@ -1713,10 +1771,12 @@
                 background: var(--c-soft) !important; border: 1px solid var(--c-line) !important; border-radius: 12px !important;
                 padding: 0 !important; margin: 0 !important; transition: transform .15s, border-color .15s, box-shadow .15s !important;
             }
-            .semestres__notes__document:hover {
-                border-color: var(--c-accent) !important; transform: translateY(-1px); box-shadow: var(--shadow-sm) !important;
+            .semestres__notes__document:hover,
+            .semestres__notes__document:focus-within {
+                border-color: var(--c-accent) !important; box-shadow: 0 0 0 1px var(--c-accent), var(--shadow-sm) !important; transform: none !important;
             }
             .semestres__notes__document a {
+                outline: none !important;
                 display: flex !important; align-items: center; justify-content: space-between; gap: 14px;
                 padding: 14px 18px !important; color: var(--c-ink) !important; font-weight: 600 !important; font-size: .94rem !important;
                 text-decoration: none !important;
@@ -1725,10 +1785,11 @@
                 content: "📄"; font-size: 1.15rem; flex-shrink: 0;
             }
             .semestres__notes__document a::after {
-                content: "Ouvrir le PDF ↗" !important; margin-left: auto !important; flex-shrink: 0 !important;
+                content: "Aperçu" !important; margin-left: auto !important; flex-shrink: 0 !important;
                 position: static !important; width: auto !important; height: auto !important; text-indent: 0 !important;
-                background: var(--c-accent-soft) !important; color: var(--c-accent-ink) !important;
-                border: 1px solid rgba(251,226,22,.4) !important; padding: 5px 12px !important; border-radius: 999px !important;
+                background: var(--c-card) !important; color: var(--c-ink) !important;
+                border: 1px solid var(--c-line) !important; padding: 5px 12px !important; border-radius: 999px !important;
+                font-family: 'Inter', system-ui, -apple-system, sans-serif !important; letter-spacing: 0 !important;
                 font-size: .78rem !important; line-height: 1.3 !important; font-weight: 700 !important; transition: all .15s;
             }
             .semestres__notes__document:hover a::after {
@@ -1736,9 +1797,13 @@
             }
 
             /* Trombinoscope */
+            .trombinoscope {
+                display: grid !important; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important; gap: 18px !important; align-items: stretch !important;
+            }
+            .trombinoscope > :not(.trombinoscope__carte) { grid-column: 1 / -1 !important; }
             .trombinoscope__form {
                 background: var(--c-card) !important; border: 1px solid var(--c-line) !important; border-radius: 16px !important;
-                padding: 20px 24px !important; margin-bottom: 18px !important; box-shadow: var(--shadow-sm) !important;
+                padding: 20px 24px !important; margin: 0 !important; box-shadow: var(--shadow-sm) !important;
             }
             .trombinoscope__form form {
                 display: grid !important; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) !important; gap: 16px !important;
@@ -1749,13 +1814,14 @@
                 font-size: .76rem !important; text-transform: uppercase; letter-spacing: .05em; color: var(--c-muted) !important; font-weight: 700 !important;
             }
             .trombinoscope__form--left input, .trombinoscope__form--left select { width: 100% !important; }
-            .trombinoscope__separateur { display: none !important; }
+            .trombinoscope__separateur, .trombinoscope__carte--masque { display: none !important; }
             .trombinoscope__information {
-                display: table !important; clear: both !important; width: auto !important; grid-column: 1 / -1 !important;
+                display: table !important; clear: both !important; width: auto !important; grid-column: 1 / -1 !important; justify-self: start !important;
                 background: var(--c-accent) !important; color: #141413 !important; font-weight: 800 !important; font-size: .82rem !important;
-                padding: 6px 14px !important; border-radius: 999px !important; margin: 0 0 18px !important;
+                padding: 6px 14px !important; border-radius: 999px !important; margin: 0 !important;
             }
             .trombinoscope__carte {
+                float: none !important; clear: none !important; width: 100% !important; margin: 0 !important; box-sizing: border-box !important;
                 background: var(--c-card) !important; border: 1px solid var(--c-line) !important; border-radius: 16px !important;
                 box-shadow: var(--shadow-sm) !important; overflow: hidden !important; color: var(--c-text) !important;
                 transition: transform .15s, border-color .15s, box-shadow .15s !important;
@@ -1864,11 +1930,38 @@
             }
             .pdf-viewer__page .textLayer { display: none !important; }
             .cesi-info-banner {
-                display: flex; align-items: center; gap: 12px; margin: 0 0 22px; padding: 14px 18px;
+                display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; margin: 0 0 22px; padding: 14px 18px;
                 background: var(--c-card); border: 1px solid var(--c-line); border-left: 4px solid var(--c-accent);
                 border-radius: 14px; box-shadow: var(--shadow-sm); color: var(--c-text); font-size: .92rem;
             }
             .cesi-info-banner strong { color: var(--c-ink); }
+
+            /* Rechercher une formation (/rechercher-une-formation) */
+            .choix_session {
+                display: grid !important; grid-template-columns: 1fr auto; gap: 10px; align-items: center;
+                background: var(--c-card) !important; border: 1px solid var(--c-line) !important; border-radius: 16px !important;
+                padding: 18px 20px !important; box-shadow: var(--shadow-sm) !important; margin: 10px 0 20px !important;
+            }
+            .choix_session__recherche { width: 100% !important; height: 42px !important; }
+            .choix_session__affichage {
+                height: 42px !important; width: 46px !important; padding: 10px !important; box-sizing: border-box !important;
+                background: var(--c-accent) !important; border: 0 !important; border-radius: 10px !important; cursor: pointer !important;
+            }
+            .choix_session__liste {
+                grid-column: 1 / -1 !important; position: static !important; width: 100% !important; margin-top: 6px !important;
+                background: transparent !important; border: 0 !important; box-shadow: none !important;
+            }
+            .choix_session__liste ul { list-style: none !important; padding: 0 !important; margin: 0 !important; display: flex; flex-direction: column; gap: 8px; }
+            .choix_session__liste li a, .choix_favoris a {
+                display: flex !important; align-items: center; justify-content: space-between;
+                padding: 12px 16px !important; background: var(--c-soft) !important; border: 1px solid var(--c-line) !important;
+                border-radius: 12px !important; color: var(--c-ink) !important; font-weight: 600 !important; transition: all .15s;
+            }
+            .choix_session__liste li a:hover, .choix_favoris a:hover { border-color: var(--c-accent) !important; background: var(--c-accent-soft) !important; }
+            .choix_favoris {
+                background: var(--c-card) !important; border: 1px solid var(--c-line) !important; border-radius: 16px !important;
+                padding: 16px 20px !important; box-shadow: var(--shadow-sm) !important; color: var(--c-muted) !important;
+            }
 
             /* Mon emploi du temps (version semaine identique à l'accueil) */
             .js-calendar__wrapper { display: none !important; }
@@ -1986,6 +2079,21 @@
                 padding: 14px 16px !important; color: var(--c-ink) !important; font-weight: 600 !important;
                 background-image: none !important;
             }
+            #cesi-pdf-modal {
+                position: fixed; inset: 0; z-index: 2000; background: rgba(15,23,42,.68); backdrop-filter: blur(4px);
+                display: flex; align-items: center; justify-content: center; padding: 20px;
+            }
+            .cesi-pdf-box {
+                width: min(1050px, 100%); height: 88vh; background: var(--c-card); border: 1px solid var(--c-line);
+                border-radius: 16px; box-shadow: var(--shadow-md); display: flex; flex-direction: column; overflow: hidden;
+            }
+            .cesi-pdf-head {
+                display: flex; align-items: center; justify-content: space-between; gap: 12px;
+                padding: 12px 16px; border-bottom: 1px solid var(--c-line); color: var(--c-ink); font-weight: 700; font-size: .92rem;
+            }
+            .cesi-pdf-head-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+            .cesi-pdf-frame { flex: 1; width: 100%; border: 0; background: #1e293b; }
+            .cesi-pdf-status { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--c-muted); font-size: .92rem; }
             .fichiers-joints__lien::before { display: none !important; }
             .fichiers-joints__titre { color: var(--c-ink) !important; font-weight: 700 !important; }
             .fichiers-joints__type-poids { color: var(--c-muted) !important; font-size: .82rem !important; margin-left: 6px; }
@@ -2068,8 +2176,32 @@
                 const banner = document.createElement('div');
                 banner.className = 'cesi-info-banner';
                 banner.innerHTML = `<span>ℹ️</span><div><strong>Carte étudiante française :</strong> la carte étudiante normale est disponible dans l'application <strong>Edusign &gt; Nom &gt; Mes cartes</strong>.</div>`;
-                if (h1) h1.after(banner);
-                else (document.querySelector('#page, main') || document.body).prepend(banner);
+                const notesEl = document.querySelector('.semestres__notes');
+                const contentEl = document.querySelector('#sans_encadres .contenu, #sans_encadres, #page, main');
+                if (notesEl) notesEl.before(banner);
+                else if (contentEl) contentEl.prepend(banner);
+                else if (h1) h1.after(banner);
+            }
+
+            // Sélecteur de formation sur la page Dossiers de synthèse
+            if (curPath.includes('dossiers-de-synthese') && !document.getElementById('cesi-sub-formation')) {
+                const h1 = document.querySelector('#page h1, main h1, .page__titre');
+                const banner = document.createElement('div');
+                banner.className = 'cesi-info-banner';
+                banner.style.justifyContent = 'space-between';
+                banner.style.flexWrap = 'wrap';
+                const curLabel = getPromo().label || curPath.split('/').filter(Boolean)[0] || 'Non définie';
+                banner.innerHTML = `<div><strong>Formation :</strong> ${esc(curLabel)}</div><button type="button" class="cesi-sub-btn" id="cesi-sub-formation">${svg('swap')} Changer de formation</button>`;
+                const notesEl = document.querySelector('.semestres__notes');
+                const contentEl = document.querySelector('#sans_encadres .contenu, #sans_encadres, #page, main');
+                if (notesEl) notesEl.before(banner);
+                else if (contentEl) contentEl.prepend(banner);
+                else if (h1) h1.after(banner);
+                document.getElementById('cesi-sub-formation')?.addEventListener('click', () => {
+                    openFormationModal(({ slug }) => {
+                        location.href = `${location.origin}/${slug}/dossiers-de-synthese`;
+                    });
+                });
             }
 
             // Mon emploi du temps : vue semaine moderne alignée sur le tableau de bord
@@ -2093,15 +2225,6 @@
                 else (document.querySelector('#sans_encadres, #page, main') || document.body).appendChild(host);
                 const weekMap = mountCampus3D(document.getElementById('cesi-week-map'));
 
-                const pad = (n) => String(n).padStart(2, '0');
-                const dk = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-                const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-                const pd = (v) => {
-                    if (!v) return new Date();
-                    const s = String(v).trim().replace(' ', 'T');
-                    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
-                    return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : new Date(s);
-                };
                 const isoWeek = (d) => {
                     const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
                     t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
@@ -2112,9 +2235,8 @@
 
                 const renderWeek = async () => {
                     const now = new Date();
-                    const todayKey = dk(now);
-                    const tmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-                    const tomorrowKey = dk(tmr);
+                    const todayKey = dateKey(now);
+                    const tomorrowKey = dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
                     const dow = (now.getDay() + 6) % 7; // 0 = lundi
                     const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow + weekOffset * 7);
                     const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
@@ -2125,28 +2247,15 @@
                     const grid = document.getElementById('cesi-week-grid');
                     grid.innerHTML = '<div class="edt-empty" style="grid-column:1/-1">Chargement de l\'emploi du temps...</div>';
                     try {
-                        const raw = await getJSON(`/api/seance/all?start=${dk(mon)}&end=${dk(nextMon)}`);
-                        const items = (Array.isArray(raw) ? raw : []).map((s) => {
-                            const start = pd(s.start), end = pd(s.end || s.start);
-                            const teacher = Array.isArray(s.intervenants)
-                                ? s.intervenants.map((x) => [x.prenom, x.nom].filter(Boolean).join(' ') || x.nomComplet || '').filter(Boolean).join(', ')
-                                : '';
-                            return {
-                                date: dk(start), startD: start, endD: end,
-                                start: hm(start), end: hm(end),
-                                allDay: String(s.allDay) === 'true',
-                                title: s.title || s.nomModule || s.matiere || 'Séance',
-                                place: (Array.isArray(s.salles) ? s.salles.map((x) => x.nomSalle).filter(Boolean).join(', ') : '') || 'Salle non précisée',
-                                teacher
-                            };
-                        });
+                        const raw = await getJSON(`/api/seance/all?start=${dateKey(mon)}&end=${dateKey(nextMon)}`);
+                        const items = (Array.isArray(raw) ? raw : []).map(normalizeSeance);
                         const groups = {};
                         items.forEach((c) => { (groups[c.date] = groups[c.date] || []).push(c); });
 
                         const days = [];
                         for (let i = 0; i < 6; i++) {
                             const d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i);
-                            const k = dk(d);
+                            const k = dateKey(d);
                             if (i < 5 || (groups[k] && groups[k].length)) days.push({ d, k });
                         }
                         grid.style.setProperty('--wk-cols', String(days.length));
@@ -2209,6 +2318,60 @@
                 document.getElementById('cesi-wk-next').addEventListener('click', () => { weekOffset += 1; renderWeek(); });
                 renderWeek();
             }
+
+            // Aperçu PDF intégré sur les liens et pièces jointes ENT
+            const openPdfPreview = async (url, title) => {
+                document.getElementById('cesi-pdf-modal')?.remove();
+                const modal = document.createElement('div');
+                modal.id = 'cesi-pdf-modal';
+                modal.innerHTML = `
+                    <div class="cesi-pdf-box" role="dialog" aria-modal="true">
+                        <div class="cesi-pdf-head">
+                            <span>${esc(title || 'Aperçu PDF')}</span>
+                            <div class="cesi-pdf-head-actions">
+                                <a href="${esc(url)}" target="_blank" rel="noopener" class="cesi-sub-btn">Ouvrir ↗</a>
+                                <button type="button" class="cesi-sub-btn" id="cesi-pdf-close">✕</button>
+                            </div>
+                        </div>
+                        <div class="cesi-pdf-status">Chargement du PDF...</div>
+                        <iframe class="cesi-pdf-frame" title="Aperçu PDF"></iframe>
+                    </div>`;
+                document.body.appendChild(modal);
+                let blobUrl = '';
+                const close = () => {
+                    if (blobUrl) URL.revokeObjectURL(blobUrl);
+                    modal.remove();
+                    document.removeEventListener('keydown', onKey);
+                };
+                const onKey = (e) => { if (e.key === 'Escape') close(); };
+                document.addEventListener('keydown', onKey);
+                modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+                modal.querySelector('#cesi-pdf-close').addEventListener('click', close);
+
+                const statusEl = modal.querySelector('.cesi-pdf-status');
+                const frame = modal.querySelector('.cesi-pdf-frame');
+                try {
+                    const res = await fetch(url, { credentials: 'include' });
+                    if (!res.ok) throw new Error(res.status);
+                    blobUrl = URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: 'application/pdf' }));
+                    statusEl.remove();
+                    frame.src = blobUrl;
+                } catch {
+                    statusEl.remove();
+                    frame.src = url;
+                }
+            };
+
+            document.addEventListener('click', (e) => {
+                const a = e.target.closest('a[href]');
+                if (!a || a.closest('#cesi-sub-topbar-wrap, #cesi-pdf-modal')) return;
+                const href = a.getAttribute('href') || '';
+                const isPdf = /\.pdf(?:$|[?#])/i.test(href) || !!a.closest('.semestres__notes__document') || ((a.classList.contains('fichiers-joints__lien') || /lecturefichiersgw/i.test(href)) && /\bpdf\b/i.test(`${a.textContent} ${a.title || ''}`));
+                if (!isPdf) return;
+                e.preventDefault();
+                e.stopPropagation();
+                openPdfPreview(a.href, clean(a.querySelector('.fichiers-joints__titre')?.textContent || a.textContent));
+            }, true);
         });
     }
 
@@ -2219,32 +2382,7 @@
     function handleMoodlePlatform() {
         addFont();
 
-        const THEME_KEY = 'cesi_theme';
-        const isDark = isPrefDark;
-        const applyTheme = (dark, save = false) => {
-            const el = document.documentElement;
-            if (el) {
-                withInstantTheme([document], () => {
-                    el.classList.toggle('cesi-dark', dark);
-                    el.classList.toggle('dark', dark);
-                    el.classList.toggle('scn-dark', dark);
-                });
-            } else {
-                document.addEventListener('DOMContentLoaded', () => {
-                    document.documentElement?.classList.toggle('cesi-dark', dark);
-                    document.documentElement?.classList.toggle('dark', dark);
-                    document.documentElement?.classList.toggle('scn-dark', dark);
-                }, { once: true });
-            }
-            if (save) {
-                try {
-                    localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
-                    localStorage.setItem('scn-theme', dark ? 'dark' : 'light');
-                } catch { /* ignore */ }
-            }
-        };
-        applyTheme(isDark(), false);
-        onSystemThemeChange((dark) => applyTheme(dark, false));
+        const applyTheme = initTheme(['cesi-dark', 'dark', 'scn-dark']);
 
         addStyle(`
             html.cesi-dark, html.dark {
@@ -2295,9 +2433,16 @@
             .navbar .nav-link, .navbar .navbar-nav > li > a {
                 font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
             }
+            .editmode-switch-form label {
+                color: var(--m-muted) !important; font-weight: 600 !important; font-size: .8rem !important;
+            }
             .navbar .userinitials, .navbar .usermenu .avatar {
                 box-shadow: none !important; border: 0 !important;
             }
+            .usermenu .dropdown-toggle, .usermenu .dropdown-toggle::after, .usermenu .dropdown-toggle .icon {
+                color: var(--m-muted) !important;
+            }
+            .usermenu .dropdown-toggle:hover, .usermenu .dropdown-toggle:hover::after { color: var(--m-ink) !important; }
             .navbar-brand, .site-name {
                 font-weight: 800 !important; color: var(--m-ink) !important; letter-spacing: -.3px !important;
             }
@@ -2333,8 +2478,9 @@
 
             /* Cartes, conteneurs et listes Moodle */
             #page, #page-content, #region-main-box, #region-main, #region-main > div[role="main"],
-            #page .main-inner, #block-region-content,
+            #page .main-inner, #block-region-content, [data-region="course-content"],
             #region-main > .card:has(.block), #region-main .card:has(#block-region-content),
+            #region-main > .card:has(.course-content),
             #page-my-index #page-header, #page-my-index #page-header .card {
                 background: transparent !important; border: 0 !important; border-radius: 0 !important;
                 box-shadow: none !important; color: var(--m-text) !important;
@@ -2351,12 +2497,13 @@
                 background: transparent !important; border: 0 !important; color: #f0f6fc !important;
             }
             #region-main > .card:has(.block) > .card-body,
-            #region-main .card:has(#block-region-content) > .card-body {
+            #region-main .card:has(#block-region-content) > .card-body,
+            #region-main > .card:has(.course-content) > .card-body {
                 padding: 0 !important;
             }
             .card, .block, .dashboard-card,
             .course-info-container, .activity-item, .list-group-item, .course-listitem,
-            [data-region="course-content"], .courses-view-course-item, .section.course-section,
+            .courses-view-course-item, .section.course-section,
             .maincalendar .calendartable td, .maincalendar .calendartable th {
                 background: var(--m-card) !important; border: 1px solid var(--m-border) !important;
                 border-radius: 12px !important; color: var(--m-text) !important;
@@ -2364,11 +2511,55 @@
             #page-wrapper { background: var(--m-bg) !important; }
 
             /* Onglets de navigation secondaire (Cours, Participants, Notes, Compétences) */
-            html.cesi-dark ul.nav-tabs, html.cesi-dark .moremenu, html.cesi-dark .more-nav,
-            html.cesi-dark .secondary-navigation, html.cesi-dark .secondary-navigation nav,
-            html.cesi-dark .navigation, html.cesi-dark .header-maxwidth {
-                background: var(--m-card) !important; border-color: var(--m-border) !important;
+            .secondarynavigation, .secondary-navigation {
+                display: inline-flex !important; align-items: center !important; width: auto !important; max-width: 100% !important;
+                background: var(--m-card) !important; border: 1px solid var(--m-border) !important;
+                border-radius: 12px !important; padding: 5px !important; margin: 12px 0 16px !important;
+                min-height: 0 !important; height: auto !important;
             }
+            html.cesi-dark .secondarynavigation, html.cesi-dark .secondary-navigation {
+                background: #161b22 !important; border-color: var(--m-border) !important;
+            }
+            .secondarynavigation .navigation, .secondary-navigation .navigation,
+            html.cesi-dark .secondarynavigation .navigation, html.cesi-dark .secondary-navigation .navigation,
+            html.cesi-dark .secondarynavigation nav, html.cesi-dark .secondary-navigation nav,
+            html.cesi-dark .secondarynavigation .moremenu, html.cesi-dark .secondary-navigation .moremenu,
+            html.cesi-dark .secondarynavigation .more-nav, html.cesi-dark .secondary-navigation .more-nav,
+            .secondarynavigation ul.nav-tabs, .secondary-navigation ul.nav-tabs,
+            html.cesi-dark .secondarynavigation ul.nav-tabs, html.cesi-dark .secondary-navigation ul.nav-tabs {
+                background: transparent !important; border: 0 !important; border-bottom: 0 !important; margin: 0 !important; padding: 0 !important;
+                min-height: 0 !important; height: auto !important; display: flex !important; align-items: center !important;
+            }
+            .secondarynavigation .nav-item, .secondary-navigation .nav-item { margin: 0 !important; }
+            .secondarynavigation .nav-link, .secondary-navigation .nav-link {
+                height: 32px !important; padding: 0 12px !important; margin: 0 !important; display: inline-flex !important; align-items: center !important;
+                border-radius: 9px !important; font-size: .82rem !important; line-height: 1 !important;
+            }
+            #page-header, html.cesi-dark #page-header { background: transparent !important; border: 0 !important; }
+            #page-header .page-context-header {
+                background: transparent !important; border: 0 !important; border-radius: 0 !important;
+                padding: 0 !important; margin: 0 !important; display: flex !important; align-items: center !important; gap: 14px !important;
+            }
+            #page-header .page-header-image, #page-header .page-header-image img, #page-header .userinitials {
+                margin: 0 !important;
+            }
+            #page-header:has(.course-header-bg, .course-header-image) .page-context-header {
+                border-radius: 12px !important; padding: 10px 16px !important;
+                background: rgba(255, 255, 255, .82) !important; border: 1px solid var(--m-border) !important;
+            }
+            html.cesi-dark #page-header:has(.course-header-bg, .course-header-image) .page-context-header {
+                background: rgba(13, 17, 23, .84) !important; color: #f0f6fc !important; border: 1px solid var(--m-border) !important;
+            }
+            #page-header .singlebutton button, #page-header .singlebutton .btn, #page-header .header-actions-container .btn {
+                height: 34px !important; padding: 0 14px !important; font-size: .8rem !important; line-height: 1 !important;
+                border-radius: 9px !important; display: inline-flex !important; align-items: center !important;
+            }
+            .userprofile .profile_tree section, .userprofile .node_category {
+                border-radius: 14px !important;
+            }
+            .userprofile a, #page-header a { color: var(--m-ink) !important; }
+            .userprofile a:hover, #page-header a:hover { color: var(--m-primary) !important; }
+            .course-header-bg, .course-header-image { border-radius: 14px !important; overflow: hidden !important; }
             html.cesi-dark .nav-tabs .nav-link, html.cesi-dark .more-nav .nav-link {
                 color: var(--m-muted) !important; border-color: transparent !important; background: transparent !important;
             }
@@ -2526,10 +2717,14 @@
             .col > .card:has(> img):has(.card-footer) .card-text {
                 color: var(--m-muted) !important; margin: 0 !important; font-size: .88rem !important;
             }
-            .item .item-content,
+            .item .item-content:not([style*="background-image"]),
             .card.card-bg-light .card-footer,
             .col > .card:has(> img):has(.card-footer) .card-footer {
                 padding: 10px 0 0 !important; margin: 0 !important; border-top: 0 !important; background: transparent !important;
+            }
+            .item .item-content[style*="background-image"] {
+                border-radius: 14px !important; overflow: hidden !important; border: 1px solid var(--m-border) !important;
+                display: flex !important; align-items: flex-end !important; justify-content: center !important; padding: 16px !important;
             }
             .item .item-content a.btn,
             .card.card-bg-light .card-footer a.btn,
@@ -2696,7 +2891,7 @@
             }
             [data-region="myoverview"] .menu:has(.cesi-course-actions) > .dropdown { display: none !important; }
             .cesi-course-actions {
-                display: inline-flex; align-items: center; gap: 6px; margin-left: auto;
+                display: inline-flex; align-items: center; gap: 6px; margin-left: auto; margin-right: 10px;
             }
             .cesi-course-act-btn {
                 width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--m-border);
@@ -2839,6 +3034,23 @@
                                 visEl.setAttribute('aria-label', visEl.title);
                             }
                         });
+                        const promoNav = document.getElementById('cesi-moodle-promo');
+                        if (promoNav && promoNav.dataset.resolved !== '1') {
+                            const list = [...myOverview.querySelectorAll('.course-listitem a[href*="course/view.php"]')];
+                            const hit = list.find((a) => /\bA[1-5]\s+(?:FISA|FISE|CPI|BACHELOR|ING).*\b20\d{2}/i.test(clean(a.textContent)))
+                                || list.find((a) => /\bA[1-5]\s+(?:FISA|FISE|CPI|BACHELOR|ING)/i.test(clean(a.textContent)))
+                                || list.find((a) => /\bA[1-5]\b.*\b20\d{2}/i.test(clean(a.textContent)));
+                            if (hit) {
+                                const lbl = clean(hit.textContent);
+                                const m = lbl.match(/\bA([1-5])\b/i);
+                                const val = { label: lbl, href: hit.href, year: m ? Number(m[1]) : 3 };
+                                try { if (typeof GM_setValue === 'function') GM_setValue('cesi_moodle_promo', JSON.stringify(val)); } catch {}
+                                try { localStorage.setItem('cesi_moodle_promo', JSON.stringify(val)); } catch {}
+                                promoNav.textContent = val.label;
+                                promoNav.href = val.href;
+                                promoNav.dataset.resolved = '1';
+                            }
+                        }
                     } finally {
                         actionObs?.takeRecords();
                         syncingActions = false;
@@ -2885,26 +3097,86 @@
                     return li;
                 };
 
-                // Chercher "Cycles Ingénieurs" (ou "PGE") et "Mes cours" dans les éléments existants
+                const promoStore = (val) => {
+                    const k = 'cesi_moodle_promo';
+                    if (val !== undefined) {
+                        const s = JSON.stringify(val);
+                        try { if (typeof GM_setValue === 'function') GM_setValue(k, s); } catch {}
+                        try { localStorage.setItem(k, s); } catch {}
+                        return val;
+                    }
+                    try {
+                        const raw = (typeof GM_getValue === 'function' ? GM_getValue(k, '') : '') || localStorage.getItem(k) || '';
+                        return raw ? JSON.parse(raw) : null;
+                    } catch { return null; }
+                };
+                const resolveCycle = (sess) => {
+                    if (/\b(CPI|PR[ÉE]PA)\b/i.test(sess) || (/\bA[12]\b/i.test(sess) && !/\b(FISA|FISE|A[345])\b/i.test(sess)))
+                        return { key: 'cpi', label: 'Cycle préparatoire intégré', href: 'https://moodle.cesi.fr/course/view.php?id=476', rx: /\b(CPI|PR[ÉE]PA|A[12])\b/i };
+                    if (/\bBACHELOR\b/i.test(sess))
+                        return { key: 'bachelor', label: 'Bachelors', href: 'https://moodle.cesi.fr/course/view.php?id=4658', rx: /\bBACHELOR\b/i };
+                    if (/\bMAST[ÈE]RE\b/i.test(sess))
+                        return { key: 'mastere', label: 'Mastères spécialisés®', href: 'https://moodle.cesi.fr/course/view.php?id=1985', rx: /\bMAST[ÈE]RE\b/i };
+                    if (/\bMSC\b/i.test(sess))
+                        return { key: 'msc', label: 'MSc', href: 'https://moodle.cesi.fr/course/view.php?id=6141', rx: /\bMSC\b/i };
+                    return { key: 'inge', label: 'Cycles Ingénieurs', href: 'https://moodle.cesi.fr/course/view.php?id=1988', rx: /\bA[3-5]\b/i };
+                };
+                const extractPromoFromDoc = (doc) => {
+                    const txt = clean(doc.body?.textContent || '');
+                    const sessM = txt.match(/Nom de la Session\s+([^\n]+)/i);
+                    const prodM = txt.match(/Nom du Produit\s+([^\n]+)/i);
+                    const sess = `${sessM?.[1] || ''} ${prodM?.[1] || ''} ${getPromo().label || ''}`;
+                    const cycle = resolveCycle(sess);
+                    const links = [...doc.querySelectorAll('.course-listitem a[href*="course/view.php"], .userprofile a[href*="course="]')];
+                    const pool = links.filter((a) => {
+                        const t = clean(a.textContent);
+                        return t.length > 4 && cycle.rx.test(t) && (cycle.key !== 'inge' || !/\b(CPI|PR[ÉE]PA|A[12])\b/i.test(t));
+                    });
+                    const pickFrom = (arr) => arr.find((a) => /\b20\d{2}\b/.test(a.textContent) && /\b(FISA|FISE|CPI|PR[ÉE]PA|INFORMATIQUE|INFO|BACHELOR|MAST[ÈE]RE|MSC|ING)\b/i.test(a.textContent))
+                        || arr.find((a) => /\b20\d{2}\b/.test(a.textContent)) || arr[0];
+                    const hit = pickFrom(pool) || pickFrom(links.filter((a) => /\bA[1-5]\s+(?:FISA|FISE|CPI|BACHELOR|ING)/i.test(clean(a.textContent))));
+                    if (!hit && !sessM) return null;
+                    const label = hit ? clean(hit.textContent) : clean(sessM[1]);
+                    const cid = hit ? new URL(hit.getAttribute('href'), location.origin).searchParams.get('course') : '';
+                    const href = hit ? (cid ? `https://moodle.cesi.fr/course/view.php?id=${cid}` : hit.href) : 'https://moodle.cesi.fr/my/courses.php';
+                    const m = `${label} ${sess}`.match(/\bA([1-5])\b/i);
+                    const year = m ? Number(m[1]) : (cycle.key === 'cpi' ? 1 : 3);
+                    return promoStore({ label, href, year, cycle, ts: Date.now() });
+                };
+                let promoCourse = extractPromoFromDoc(document) || promoStore();
+                if (!promoCourse || /^A[1-5]$/i.test(promoCourse.label || '')) {
+                    const entLbl = getPromo().label || '';
+                    const cycle = resolveCycle(entLbl);
+                    const entYear = entLbl.match(/\bA([1-5])\b/i);
+                    promoCourse = { label: 'Mon parcours', href: 'https://moodle.cesi.fr/my/courses.php', year: entYear ? Number(entYear[1]) : (cycle.key === 'cpi' ? 1 : 3), cycle, ts: 0 };
+                }
+                const curCycle = promoCourse.cycle || resolveCycle(`${promoCourse.label} ${getPromo().label || ''}`);
+
+                // Chercher "Mes cours" et le lien de cycle dans les éléments existants
                 const allAnchors = Array.from(primaryNavList.querySelectorAll('a[href]'));
-                const cyclesAnchor = allAnchors.find((a) => /cycles?\s*ing[ée]nieurs?/i.test(clean(a.textContent)) && a.getAttribute('href') !== '#');
                 const pgeLi = Array.from(primaryNavList.children).find((li) => /\bpge\b/i.test(clean(li.textContent)));
                 const mesCoursAnchor = allAnchors.find((a) => /\/my\/courses\.php/i.test(a.getAttribute('href') || '') || /^mes cours$/i.test(clean(a.textContent)));
+                const targetCycleHref = curCycle.href;
+                const cycleLabel = curCycle.label;
 
                 // Collecter tout le reste (y compris les items de dropdownmoremenu) pour le menu déroulant "Plus"
-                const hiddenLinks = [];
+                const altCycle = curCycle.key === 'cpi'
+                    ? { label: 'Cycles Ingénieurs', href: 'https://moodle.cesi.fr/course/view.php?id=1988' }
+                    : { label: 'Cycle préparatoire intégré', href: 'https://moodle.cesi.fr/course/view.php?id=476' };
+                const hiddenLinks = [altCycle];
                 const seenHrefs = new Set([
-                    'https://moodle.cesi.fr/course/view.php?id=6183',
-                    'https://moodle.cesi.fr/my/courses.php'
+                    promoCourse.href,
+                    'https://moodle.cesi.fr/my/courses.php',
+                    targetCycleHref,
+                    altCycle.href
                 ]);
-                if (cyclesAnchor?.href) seenHrefs.add(cyclesAnchor.href);
 
                 Array.from(primaryNavList.children).forEach((li) => {
-                    if (li === pgeLi && !cyclesAnchor) return;
+                    if (li === pgeLi) return;
                     const links = Array.from(li.querySelectorAll('a[href]')).filter((a) => {
                         const h = a.getAttribute('href') || '';
                         const txt = clean(a.textContent);
-                        return h && h !== '#' && txt && !seenHrefs.has(a.href) && !/cycles?\s*ing[ée]nieurs?/i.test(txt);
+                        return h && h !== '#' && txt && !seenHrefs.has(a.href) && !/cycles?\s*(?:ing[ée]nieurs?|pr[ée]paratoire)/i.test(txt);
                     });
                     links.forEach((a) => {
                         seenHrefs.add(a.href);
@@ -2913,27 +3185,33 @@
                 });
 
                 primaryNavList.innerHTML = '';
-                primaryNavList.appendChild(makeNavItem(
-                    'A3 FISA Informatique 2026 - 2027',
-                    'https://moodle.cesi.fr/course/view.php?id=6183',
-                    location.href.includes('id=6183')
-                ));
+                const promoLi = makeNavItem(
+                    promoCourse.label,
+                    promoCourse.href,
+                    promoCourse.href !== 'https://moodle.cesi.fr/my/courses.php' && location.href.includes(new URL(promoCourse.href).search || promoCourse.href)
+                );
+                const promoA = promoLi.querySelector('a');
+                if (promoA) promoA.id = 'cesi-moodle-promo';
+                primaryNavList.appendChild(promoLi);
                 primaryNavList.appendChild(makeNavItem(
                     'Mes cours',
                     mesCoursAnchor?.href || 'https://moodle.cesi.fr/my/courses.php',
                     location.pathname.includes('/my/courses.php')
                 ));
 
-                if (cyclesAnchor) {
-                    primaryNavList.appendChild(makeNavItem(
-                        'Cycles Ingénieurs',
-                        cyclesAnchor.href,
-                        location.href === cyclesAnchor.href
-                    ));
-                } else if (pgeLi) {
-                    const pgeToggle = pgeLi.querySelector('a.nav-link, button');
-                    if (pgeToggle) pgeToggle.textContent = 'Cycles Ingénieurs';
-                    primaryNavList.appendChild(pgeLi);
+                const cycleLi = makeNavItem(cycleLabel, targetCycleHref, location.href === targetCycleHref);
+                const cycleA = cycleLi.querySelector('a');
+                if (cycleA) cycleA.id = 'cesi-moodle-cycle';
+                primaryNavList.appendChild(cycleLi);
+
+                if (promoCourse.href === 'https://moodle.cesi.fr/my/courses.php' || Date.now() - (promoCourse.ts || 0) > 86400000) {
+                    getDoc('https://moodle.cesi.fr/user/profile.php?showallcourses=1').then(({ doc }) => {
+                        const found = extractPromoFromDoc(doc);
+                        const a = document.getElementById('cesi-moodle-promo');
+                        const c = document.getElementById('cesi-moodle-cycle');
+                        if (found && a) { a.textContent = found.label; a.href = found.href; }
+                        if (found?.cycle && c) { c.textContent = found.cycle.label; c.href = found.cycle.href; }
+                    }).catch(() => {});
                 }
 
                 if (hiddenLinks.length) {
@@ -2991,40 +3269,15 @@
     function handleCourseReader() {
         const isPlayer = /\/player\.xhtml$/i.test(location.pathname);
 
-        const KEY = 'scn-theme';
         const getHtml = () => document.documentElement;
-        const store = {
-            get: () => { try { return localStorage.getItem('cesi_theme') || localStorage.getItem(KEY); } catch { return null; } },
-            set: (v) => {
-                try {
-                    localStorage.setItem('cesi_theme', v);
-                    localStorage.setItem(KEY, v);
-                } catch { /* ignore */ }
-            }
-        };
-        const isDark = isPrefDark;
-        const applyTheme = () => {
-            const dark = isDark();
-            getHtml()?.classList.toggle('scn-dark', dark);
-            getHtml()?.classList.toggle('dark', dark);
-        };
-        const setTheme = (dark, save = true) => {
-            if (save) store.set(dark ? 'dark' : 'light');
+        const setTheme = initTheme(['scn-dark', 'dark'], () => {
             const docs = [document];
             try { if (window.parent !== window) docs.push(window.parent.document); } catch { /* cross-origin */ }
             document.querySelectorAll('iframe').forEach((f) => { try { f.contentDocument && docs.push(f.contentDocument); } catch { /* ignore */ } });
-            withInstantTheme(docs, () => {
-                docs.forEach((d) => {
-                    d.documentElement?.classList.toggle('scn-dark', dark);
-                    d.documentElement?.classList.toggle('dark', dark);
-                });
-            });
-        };
+            return docs;
+        });
         addClass('scn');
-        if (getHtml()) applyTheme();
-        else document.addEventListener('DOMContentLoaded', () => applyTheme(), { once: true });
-        addEventListener('storage', (e) => (e.key === KEY || e.key === 'cesi_theme') && applyTheme());
-        onSystemThemeChange((dark) => setTheme(dark, false));
+        addEventListener('storage', (e) => (e.key === 'scn-theme' || e.key === 'cesi_theme') && setTheme(isPrefDark(), false));
 
         addFont();
 
@@ -3127,8 +3380,8 @@
             display: flex; flex-direction: column; background: var(--card); border-right: 1px solid var(--line);
             transition: transform .22s ease;
         }
-        .scn-brand { padding: 18px 18px 14px; border-bottom: 1px solid var(--line); }
-        .scn-logo-box { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .scn-brand { padding: 10px 18px 12px; border-bottom: 1px solid var(--line); }
+        .scn-logo-box { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
         .scn-logo-badge { background: var(--acc); color: #000; font-weight: 900; font-size: 1.05rem; padding: 3px 8px; border-radius: 6px; letter-spacing: .5px; line-height: 1; }
         .scn-logo-txt { font-size: .68rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
         .scn-brand-title { margin: 0; font-size: .92rem; font-weight: 800; line-height: 1.3; color: var(--ink); letter-spacing: -.2px; }
@@ -3526,6 +3779,43 @@
             }
         });
 
+        const createScnShell = (courseTitle, courseSub, crumbHtml, centerHtml = '') => {
+            const shell = document.createElement('div');
+            shell.id = 'scn-shell';
+            shell.innerHTML = `
+                <aside id="scn-side" aria-label="Navigation du cours">
+                    <div class="scn-brand">
+                        <div class="scn-logo-box"><a href="https://ent.cesi.fr/accueil-apprenant" target="_top" class="cesi-brand-link" aria-label="Accueil ENT CESI">${cesiBrand()}</a></div>
+                        <p class="scn-brand-title">${esc(courseTitle)}</p>
+                        ${courseSub && courseSub !== courseTitle ? `<p class="scn-brand-sub">${esc(courseSub)}</p>` : ''}
+                    </div>
+                    <div class="scn-side-label">Modules</div>
+                    <div class="scn-side-scroll" id="scn-side-scroll"></div>
+                </aside>
+                <div id="scn-bar">
+                    <button type="button" class="scn-btn" id="scn-menu" aria-label="Menu">${svg('menu')}</button>
+                    <a href="https://ent.cesi.fr/accueil-apprenant" target="_top" class="cesi-brand-link" aria-label="Accueil ENT CESI">${cesiBrand()}</a>
+                    <div id="scn-crumb">${crumbHtml}</div>
+                    <button type="button" class="scn-btn" id="scn-theme" title="Mode sombre / clair" aria-label="Basculer le thème">${svg('moon', 'moon')}${svg('sun', 'sun')}</button>
+                    <div id="scn-progress"></div>
+                </div>
+                <div id="scn-center">${centerHtml}</div>
+                <nav id="scn-toc" aria-label="Sur cette page"></nav>
+                <div id="scn-scrim"></div>`;
+            return shell;
+        };
+        const polishTablesAndImgs = (scope, tableSel, $$) => {
+            $$(tableSel, scope).forEach((t) => {
+                if (t.parentElement.classList.contains('scn-tbl')) return;
+                const w = document.createElement('div');
+                w.className = 'scn-tbl';
+                t.before(w);
+                w.appendChild(t);
+            });
+            const markImg = (img) => { if (img.naturalWidth > 80) img.classList.add('scn-img'); };
+            $$('img', scope).forEach((img) => (img.complete ? markImg(img) : img.addEventListener('load', () => markImg(img), { once: true })));
+        };
+
         function initOpale($, $$) {
             // 1. Métadonnées du cours
         const courseTitle = clean($('header h1, .style-3, h1')?.textContent) || clean(document.title) || 'Cours CESI';
@@ -3678,38 +3968,8 @@
         });
 
         // 6. Structure Shell
-        const shell = document.createElement('div');
-        shell.id = 'scn-shell';
-        shell.innerHTML = `
-            <aside id="scn-side" aria-label="Navigation du cours">
-                <div class="scn-brand">
-                    <div class="scn-logo-box">
-                        <a href="https://ent.cesi.fr/accueil-apprenant" target="_top" class="cesi-brand-link" aria-label="Accueil ENT CESI">${cesiBrand()}</a>
-                    </div>
-                    <p class="scn-brand-title">${esc(courseTitle)}</p>
-                    ${courseSub && courseSub !== courseTitle ? `<p class="scn-brand-sub">${esc(courseSub)}</p>` : ''}
-                </div>
-                <div class="scn-side-label">Modules</div>
-                <div class="scn-side-scroll" id="scn-side-scroll"></div>
-            </aside>
-            <div id="scn-bar">
-                <button type="button" class="scn-btn" id="scn-menu" aria-label="Menu">${svg('menu')}</button>
-                <a href="https://ent.cesi.fr/accueil-apprenant" target="_top" class="cesi-brand-link" aria-label="Accueil ENT CESI">${cesiBrand()}</a>
-                <div id="scn-crumb">
-                    <span>${esc(courseSub || courseTitle)}</span>
-                    ${breadcrumbModule ? `<span class="sep">/</span><span class="${breadcrumbSub ? '' : 'cur'}">${esc(breadcrumbModule)}</span>` : ''}
-                    ${breadcrumbSub ? `<span class="sep">/</span><span class="cur">${esc(breadcrumbSub)}</span>` : ''}
-                </div>
-                <button type="button" class="scn-btn" id="scn-theme" title="Mode sombre / clair" aria-label="Basculer le thème">${svg('moon', 'moon')}${svg('sun', 'sun')}</button>
-                <div id="scn-progress"></div>
-            </div>
-            <div id="scn-center">
-                <main id="main">
-                    <div class="case"></div>
-                </main>
-            </div>
-            <nav id="scn-toc" aria-label="Sur cette page"></nav>
-            <div id="scn-scrim"></div>`;
+        const crumbHtml = `<span>${esc(courseSub || courseTitle)}</span>${breadcrumbModule ? `<span class="sep">/</span><span class="${breadcrumbSub ? '' : 'cur'}">${esc(breadcrumbModule)}</span>` : ''}${breadcrumbSub ? `<span class="sep">/</span><span class="cur">${esc(breadcrumbSub)}</span>` : ''}`;
+        const shell = createScnShell(courseTitle, courseSub, crumbHtml, '<main id="main"><div class="case"></div></main>');
 
         shell.querySelector('#scn-side-scroll').appendChild(navUl);
         const caseBox = shell.querySelector('.case');
@@ -3767,16 +4027,7 @@
             }
         });
 
-        $$('table', caseBox).forEach((t) => {
-            if (t.parentElement.classList.contains('scn-tbl')) return;
-            const w = document.createElement('div');
-            w.className = 'scn-tbl';
-            t.before(w);
-            w.appendChild(t);
-        });
-
-        const markImg = (img) => { if (img.naturalWidth > 80) img.classList.add('scn-img'); };
-        $$('img', caseBox).forEach((img) => (img.complete ? markImg(img) : img.addEventListener('load', () => markImg(img), { once: true })));
+        polishTablesAndImgs(caseBox, 'table', $$);
 
         // 8. Boutons de navigation
         if (prevHref || nextHref) {
@@ -3855,33 +4106,11 @@
         const moduleName = clean(activeLi?.textContent) || clean($('h2.part_ti')?.textContent);
         const caseTi = $('h1.case_ti');
 
-        const shell = document.createElement('div');
-        shell.id = 'scn-shell';
-        shell.innerHTML = `
-            <aside id="scn-side" aria-label="Navigation du cours">
-                <div class="scn-brand">
-                    <div class="scn-logo-box">
-                        <a href="https://ent.cesi.fr/accueil-apprenant" target="_top" class="cesi-brand-link" aria-label="Accueil ENT CESI">${cesiBrand()}</a>
-                    </div>
-                    <p class="scn-brand-title">${esc(courseTitle)}</p>
-                    ${courseSub && courseSub !== courseTitle ? `<p class="scn-brand-sub">${esc(courseSub)}</p>` : ''}
-                </div>
-                <div class="scn-side-label">Modules</div>
-                <div class="scn-side-scroll" id="scn-side-scroll"></div>
-            </aside>
-            <div id="scn-bar">
-                <button type="button" class="scn-btn" id="scn-menu" aria-label="Menu">${svg('menu')}</button>
-                <a href="https://ent.cesi.fr/accueil-apprenant" target="_top" class="cesi-brand-link" aria-label="Accueil ENT CESI">${cesiBrand()}</a>
-                <div id="scn-crumb">
-                    <span>${esc(courseSub || courseTitle)}</span>
-                    ${moduleName ? `<span class="sep">/</span><span class="cur">${esc(moduleName)}</span>` : ''}
-                </div>
-                <button type="button" class="scn-btn" id="scn-theme" title="Mode sombre / clair" aria-label="Basculer le thème">${svg('moon', 'moon')}${svg('sun', 'sun')}</button>
-                <div id="scn-progress"></div>
-            </div>
-            <div id="scn-center"></div>
-            <nav id="scn-toc" aria-label="Sur cette page"></nav>
-            <div id="scn-scrim"></div>`;
+        const shell = createScnShell(
+            courseTitle,
+            courseSub,
+            `<span>${esc(courseSub || courseTitle)}</span>${moduleName ? `<span class="sep">/</span><span class="cur">${esc(moduleName)}</span>` : ''}`
+        );
 
         const sideScroll = shell.querySelector('#scn-side-scroll');
         if (outCat) {
@@ -3997,16 +4226,7 @@
             }
         });
 
-        $$('table.txt_tb').forEach((t) => {
-            if (t.parentElement.classList.contains('scn-tbl')) return;
-            const w = document.createElement('div');
-            w.className = 'scn-tbl';
-            t.before(w);
-            w.appendChild(t);
-        });
-
-        const markImg = (img) => { if (img.naturalWidth > 80) img.classList.add('scn-img'); };
-        $$('#main img').forEach((img) => (img.complete ? markImg(img) : img.addEventListener('load', () => markImg(img), { once: true })));
+        polishTablesAndImgs(shell, 'table.txt_tb', $$);
 
         // Neutraliser les encadrés colorés natifs (ex: Concepteur du projet en violet)
         $$('#main [style*="background"], #main .credits, #main .author, #main .auth, #main .case_au, #main .info', shell).forEach((el) => {
