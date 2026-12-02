@@ -92,9 +92,10 @@
 
 Ce guide s'adresse à tout apprenant ou étudiant CESI souhaitant installer l'extension en moins de 2 minutes.
 
-### Étape 1 : Installer l'extension Tampermonkey
+### Étape 1 : Installer l'extension Tampermonkey et activer les droits
 1. Rendez-vous sur le site officiel de Tampermonkey : [tampermonkey.net](https://www.tampermonkey.net/) (ou sur le store de votre navigateur : [Chrome Web Store](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo), [Firefox Add-ons](https://addons.mozilla.org/fr/firefox/addon/tampermonkey/), Edge, etc.).
 2. Cliquez sur **Ajouter à Chrome** (ou votre navigateur) puis confirmez l'installation.
+3. **Accordez les droits à l'extension** (sur Chrome/Edge/Brave : clic droit sur l'icône Tampermonkey → **Gérer l'extension** → activez **« Autoriser les scripts utilisateur »** / **Mode développeur** si demandé).
 
 ---
 
@@ -107,7 +108,7 @@ Ce guide s'adresse à tout apprenant ou étudiant CESI souhaitant installer l'ex
 
 ---
 
-### Étape 3 (Alternative) : Installation manuelle
+### Étape 2 (Alternative) : Installation manuelle
 Si vous préférez créer le script manuellement :
 1. Cliquez sur l'icône **Tampermonkey** dans la barre d'outils de votre navigateur, puis sur **« Tableau de bord »**.
 2. Allez dans l'onglet **« Utilitaires »** (en haut à droite).
@@ -116,7 +117,7 @@ Si vous préférez créer le script manuellement :
 
 ---
 
-### Étape 4 : Activer les mises à jour automatiques
+### Étape 3 : Activer les mises à jour automatiques
 Dans l'en-tête du script, les directives suivantes assurent les futures mises à jour en direct depuis GitHub :
 ```javascript
 // @updateURL    https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/script.js
@@ -129,5 +130,5 @@ Pour **forcer la mise à jour** la première fois ou vérifier les nouvelles ver
 
 ---
 
-### Étape 5 : Profiter du résultat !
+### Étape 4 : Profiter du résultat !
 Rendez-vous sur [ent.cesi.fr/accueil-apprenant](https://ent.cesi.fr/accueil-apprenant) ou sur [moodle.cesi.fr](https://moodle.cesi.fr/) pour découvrir votre nouvelle interface ! Vous pouvez basculer entre le mode clair et le mode sombre à tout moment via l'icône de lune/soleil en haut à droite.
