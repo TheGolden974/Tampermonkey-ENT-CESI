@@ -11,17 +11,18 @@
 ### 1. Tableau de bord ENT (`/accueil-apprenant`)
 - **Design moderne et épuré** : Remplacement complet du thème Drupal natif par une interface élégante et aérée inspirée des standards web actuels.
 - **Emploi du temps intelligent** : Affichage clair par jour, indication en temps réel des cours « En cours » et « Terminés », salles et intervenants bien mis en valeur.
-- **Accès directs & Moodle** : Liens directs vers vos cours, Moodle, notes, carte étudiante et dossier de synthèse en 1 clic.
+- **Accès directs & Sélecteur de formation** : Liens directs vers vos cours, Moodle, notes, carte étudiante et dossier de synthèse en 1 clic, avec choix de votre formation (`/rechercher-une-formation`) mémorisé dans le menu profil et sur la page Dossiers de synthèse.
 - **Mode Sombre / Mode Clair en 1 clic** : Bascule instantanée via le bouton Lune/Soleil dans la barre supérieure, avec mémorisation de votre préférence.
 
-### 2. Sous-pages & Actualités ENT (`/actualites`, `/ressources-numeriques`, etc.)
-- **Topbar unifiée** : Remplacement de l'ancien menu jaune encombrant par une barre de navigation fluide et identique à celle du tableau de bord.
-- **Cartes d'actualités modernes** : Suppression des bordures et fonds blancs obsolètes pour un affichage net en cartes interactives.
-- **Mode sombre intégral** : Aucun bloc blanc résiduel, typographie à fort contraste pensée pour le confort visuel.
+### 2. Sous-pages, Notes & Documents ENT (`/mes-notes`, `/dossiers-de-synthese`, `/trombinoscope`, `/ressources-numeriques`, etc.)
+- **Topbar unifiée & Logo vectoriel** : Remplacement de l'ancien menu jaune encombrant par une barre de navigation fluide identique à celle du tableau de bord.
+- **Aperçu PDF intégré** : Clic direct sur les relevés/dossiers de synthèse pour ouvrir une visionneuse modale sans téléchargement forcé.
+- **Trombinoscope & Cartes modernes** : Grille sans trous (cartes masquées cachées), cartes d'actualités et ressources numériques propres en mode clair et sombre.
 
 ### 3. Plateforme Moodle CESI (`moodle.cesi.fr`)
+- **Barre de navigation dynamique** : Détection automatique de votre parcours annuel (`A1`–`A5`, `CPI` / `Prépa`, `Bachelor`, `Mastère`, `MSc`) et du cycle correspondant (`Cycle préparatoire intégré`, `Cycles Ingénieurs`, etc.) avec le cycle opposé accessible dans « Plus ▾ ».
 - **Harmonie visuelle** : Finies les barres d'onglets blanches aveuglantes et le texte noir illisible sur fond sombre.
-- **Liste des cours sublimée** : Dans « Mes cours », les cartes et listes adoptent des cartes sombres stylisées avec barre de recherche intégrée.
+- **Liste des cours sublimée** : Dans « Mes cours », favoris/masquage rapides en 1 clic, cartes stylisées et barre de recherche intégrée.
 - **Raccourcis rapides dans la barre Moodle** : Accès direct vers l'ENT CESI et vos cours sans encombrer la bannière principale.
 - **Contournement des pages intermédiaires** : Lancement direct des activités LTI et ressources sans devoir cliquer plusieurs fois sur « Ouvrir dans une nouvelle fenêtre ».
 
@@ -36,40 +37,54 @@
 
 ---
 
-## 📸 Comparatif Avant / Après
+## 📸 Comparatif Avant / Après (pages principales)
 
 ### 1. Tableau de bord ENT CESI (`/accueil-apprenant`)
 | Avant (Site natif) | Après (Mode Clair) | Après (Mode Sombre) |
 | :---: | :---: | :---: |
-| ![ENT Accueil Avant](screenshots/01_ent_accueil_avant.png) | ![ENT Accueil Clair](screenshots/01_ent_accueil_apres_clair.png) | ![ENT Accueil Sombre](screenshots/01_ent_accueil_apres_sombre.png) |
+| ![ENT Accueil Avant](screenshots/ent/01_accueil/avant.png) | ![ENT Accueil Clair](screenshots/ent/01_accueil/apres_light.png) | ![ENT Accueil Sombre](screenshots/ent/01_accueil/apres_dark.png) |
 
 ---
 
-### 2. Sous-pages & Actualités ENT (`/actualites`)
+### 2. Emploi du temps ENT (`/mon-emploi-du-temps`)
 | Avant (Site natif) | Après (Mode Clair) | Après (Mode Sombre) |
 | :---: | :---: | :---: |
-| ![Actualités Avant](screenshots/02_ent_actualites_avant.png) | ![Actualités Clair](screenshots/02_ent_actualites_apres_clair.png) | ![Actualités Sombre](screenshots/02_ent_actualites_apres_sombre.png) |
+| ![ENT EDT Avant](screenshots/ent/03_edt/avant.png) | ![ENT EDT Clair](screenshots/ent/03_edt/apres_light.png) | ![ENT EDT Sombre](screenshots/ent/03_edt/apres_dark.png) |
 
 ---
 
-### 3. Page d'un Cours Moodle (`/course/view.php`)
+### 3. Dossiers de synthèse & Aperçu PDF (`/dossiers-de-synthese`)
 | Avant (Site natif) | Après (Mode Clair) | Après (Mode Sombre) |
 | :---: | :---: | :---: |
-| ![Moodle Cours Avant](screenshots/03_moodle_cours_avant.png) | ![Moodle Cours Clair](screenshots/03_moodle_cours_apres_clair.png) | ![Moodle Cours Sombre](screenshots/03_moodle_cours_apres_sombre.png) |
+| ![Dossiers Avant](screenshots/ent/05_dossiers_synthese/avant.png) | ![Dossiers Clair](screenshots/ent/05_dossiers_synthese/apres_light.png) | ![Dossiers Sombre](screenshots/ent/05_dossiers_synthese/apres_dark.png) |
 
 ---
 
-### 4. Vue « Mes cours » Moodle (`/my/courses.php`)
+### 4. Trombinoscope (`/trombinoscope`)
 | Avant (Site natif) | Après (Mode Clair) | Après (Mode Sombre) |
 | :---: | :---: | :---: |
-| ![Mes Cours Avant](screenshots/04_moodle_mes_cours_avant.png) | ![Mes Cours Clair](screenshots/04_moodle_mes_cours_apres_clair.png) | ![Mes Cours Sombre](screenshots/04_moodle_mes_cours_apres_sombre.png) |
+| ![Trombinoscope Avant](screenshots/ent/06_trombinoscope/avant.png) | ![Trombinoscope Clair](screenshots/ent/06_trombinoscope/apres_light.png) | ![Trombinoscope Sombre](screenshots/ent/06_trombinoscope/apres_dark.png) |
 
 ---
 
-### 5. Lecteur de cours Scenari / Opale
+### 5. Page d'un Cours Moodle (`/course/view.php`)
+| Avant (Site natif) | Après (Mode Clair) | Après (Mode Sombre) |
+| :---: | :---: | :---: |
+| ![Moodle Cours Avant](screenshots/moodle/02_cours_promo/avant.png) | ![Moodle Cours Clair](screenshots/moodle/02_cours_promo/apres_light.png) | ![Moodle Cours Sombre](screenshots/moodle/02_cours_promo/apres_dark.png) |
+
+---
+
+### 6. Vue « Mes cours » Moodle (`/my/courses.php`)
+| Avant (Site natif) | Après (Mode Clair) | Après (Mode Sombre) |
+| :---: | :---: | :---: |
+| ![Mes Cours Avant](screenshots/moodle/01_mes_cours/avant.png) | ![Mes Cours Clair](screenshots/moodle/01_mes_cours/apres_light.png) | ![Mes Cours Sombre](screenshots/moodle/01_mes_cours/apres_dark.png) |
+
+---
+
+### 7. Lecteur de cours Scenari / Opale
 | Avant (Lecteur natif) | Après (Mode Clair) | Après (Mode Sombre) |
 | :---: | :---: | :---: |
-| ![Lecteur Avant](screenshots/05_lecteur_cours_avant.png) | ![Lecteur Clair](screenshots/05_lecteur_cours_apres_clair.png) | ![Lecteur Sombre](screenshots/05_lecteur_cours_apres_sombre.png) |
+| ![Lecteur Avant](screenshots/scenari/01_self_study/avant.png) | ![Lecteur Clair](screenshots/scenari/01_self_study/apres_light.png) | ![Lecteur Sombre](screenshots/scenari/01_self_study/apres_dark.png) |
 
 ---
 
