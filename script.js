@@ -33,7 +33,8 @@
     /* =====================================================================
        0. CONFIGURATION & HELPERS GLOBAUX
        ===================================================================== */
-    const getEmail = () => { try { return GM_getValue('cesi_email', '') || ''; } catch { return ''; } };
+    // Email mémorisé à la première connexion (aucune adresse codée en dur)
+    const getEmail = () => { try { return GM_getValue('cesi_email', '') || localStorage.getItem('cesi_email') || ''; } catch { return ''; } };
     const setEmail = (v) => { try { if (v) GM_setValue('cesi_email', v.trim()); } catch { /* ignore */ } };
 
     const root = () => document.head || document.documentElement;
@@ -797,7 +798,7 @@
 
         const submitWayf = () => {
             const input = document.querySelector('input#login, input[name="username"], input[name="login"], input[type="email"], input[type="text"]:not([type="hidden"])');
-            if (!input) return false;
+            if (!input || !email) return false; // pas d'email mémorisé : saisie manuelle
             try {
                 input.focus();
                 input.value = email;
