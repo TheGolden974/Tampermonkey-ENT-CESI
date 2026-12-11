@@ -2,6 +2,8 @@
 // @name         CESI Scenari - Claude Aller (Prosit)
 // @namespace    http://tampermonkey.net/
 // @version      1.0
+// @updateURL    https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/prosit-claude.user.js
+// @downloadURL  https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/prosit-claude.user.js
 // @description  Ajoute un bouton "Claude Aller" sur les pages Scenari CESI contenant une catégorie "Sujet", extrait le sujet, ouvre Claude.ai, colle le texte et génère un Prosit Aller.
 // @author       Maxence
 // @match        *://scenari.cesi.fr/*

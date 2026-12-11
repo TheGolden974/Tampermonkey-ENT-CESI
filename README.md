@@ -101,7 +101,7 @@ Ce guide s'adresse à tout apprenant ou étudiant CESI souhaitant installer l'ex
 
 ### Étape 2 : Méthode rapide (Installation en 1 clic)
 1. Cliquez directement sur ce lien d'installation :
-   👉 **[Installer le script CESI Suite](https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/script.js)**
+   👉 **[Installer le script CESI Suite](https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/cesi-suite.user.js)**
 2. Tampermonkey va automatiquement ouvrir un onglet de prévisualisation :
    - Cliquez sur le bouton bleu **« Installer »** (ou « Mettre à jour »).
 3. C'est tout ! L'extension est active et configurée pour se mettre à jour automatiquement dès qu'une nouvelle version sort.
@@ -112,7 +112,7 @@ Ce guide s'adresse à tout apprenant ou étudiant CESI souhaitant installer l'ex
 Si vous préférez créer le script manuellement :
 1. Cliquez sur l'icône **Tampermonkey** dans la barre d'outils de votre navigateur, puis sur **« Tableau de bord »**.
 2. Allez dans l'onglet **« Utilitaires »** (en haut à droite).
-3. Dans la section « Importer depuis une URL », collez ce lien : [https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/script.js](https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/script.js).
+3. Dans la section « Importer depuis une URL », collez ce lien : [https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/cesi-suite.user.js](https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/cesi-suite.user.js).
 4. Cliquez sur **Installer**.
 
 ---
@@ -120,8 +120,8 @@ Si vous préférez créer le script manuellement :
 ### Étape 3 : Activer les mises à jour automatiques
 Dans l'en-tête du script, les directives suivantes assurent les futures mises à jour en direct depuis GitHub :
 ```javascript
-// @updateURL    https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/script.js
-// @downloadURL  https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/script.js
+// @updateURL    https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/cesi-suite.user.js
+// @downloadURL  https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/cesi-suite.user.js
 ```
 
 Pour **forcer la mise à jour** la première fois ou vérifier les nouvelles versions :

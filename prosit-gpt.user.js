@@ -1,12 +1,14 @@
 // ==UserScript==
-// @name         CESI Scenari - Gemini Aller (Prosit)
+// @name         CESI Scenari - GPT Aller (Prosit)
 // @namespace    http://tampermonkey.net/
 // @version      1.0
-// @description  Ajoute un bouton "Gemini Aller" sur les pages Scenari CESI contenant une catégorie "Sujet", extrait le sujet, ouvre Gemini Web, colle le texte et génère un Prosit Aller.
+// @updateURL    https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/prosit-gpt.user.js
+// @downloadURL  https://raw.githubusercontent.com/TheGolden974/Tampermonkey-ENT-CESI/main/prosit-gpt.user.js
+// @description  Ajoute un bouton "GPT Aller" sur les pages Scenari CESI contenant une catégorie "Sujet", extrait le sujet, ouvre ChatGPT, colle le texte et génère un Prosit Aller.
 // @author       Maxence
 // @match        *://scenari.cesi.fr/*
 // @match        *://moodle.cesi.fr/pluginfile.php/*/mod_resource/content/*
-// @match        https://gemini.google.com/*
+// @match        https://chatgpt.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_openInTab
@@ -18,21 +20,21 @@
     'use strict';
 
     const AI_CONFIG = {
-        id: 'gemini',
-        buttonLabel: 'Gemini Aller',
-        targetUrl: 'https://gemini.google.com/app',
-        matchHost: 'gemini.google.com',
-        pendingKey: 'prosit_gemini_pending_prompt',
-        accentBg: '#FBE216',
-        accentBorder: 'rgba(251, 226, 22, .65)',
-        accentColor: '#141413'
+        id: 'gpt',
+        buttonLabel: 'GPT Aller',
+        targetUrl: 'https://chatgpt.com/',
+        matchHost: 'chatgpt.com',
+        pendingKey: 'prosit_gpt_pending_prompt',
+        accentBg: '#10a37f',
+        accentBorder: 'rgba(16, 163, 127, .7)',
+        accentColor: '#ffffff'
     };
 
     const host = location.hostname;
     const path = location.pathname;
 
     /* =====================================================================
-       1. CÔTÉ GEMINI WEB (https://gemini.google.com/*)
+       1. CÔTÉ CHATGPT (https://chatgpt.com/*)
        ===================================================================== */
     if (host.includes(AI_CONFIG.matchHost)) {
         handleAiWeb();
@@ -61,10 +63,10 @@
 
         const findEditor = () => {
             const candidates = [
-                'rich-textarea div[contenteditable="true"]',
-                'div.ql-editor[contenteditable="true"]',
-                'div[contenteditable="true"][role="textbox"]',
-                'textarea'
+                '#prompt-textarea[contenteditable="true"]',
+                'div.ProseMirror[contenteditable="true"]',
+                'textarea#prompt-textarea',
+                'div[contenteditable="true"][role="textbox"]'
             ];
             for (const sel of candidates) {
                 const el = document.querySelector(sel);
@@ -75,10 +77,9 @@
 
         const findSendButton = () => {
             const candidates = [
-                'button.send-button',
+                'button[data-testid="send-button"]',
                 'button[aria-label*="Envoyer" i]',
-                'button[aria-label*="Send" i]',
-                'button[data-testid="send-button"]'
+                'button[aria-label*="Send" i]'
             ];
             for (const sel of candidates) {
                 const btn = document.querySelector(sel);
